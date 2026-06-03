@@ -1465,6 +1465,63 @@ impl RithmicSenderApi {
         self.request_to_buf(req, id)
     }
 
+    /// Request to place an N-leg OCO order group.
+    ///
+    /// Builds a `RequestOcoOrder` with `legs.len()` entries in each repeated field.
+    /// All legs are linked: when any one fills, all others are cancelled.
+    ///
+    /// # Arguments
+    /// * `legs` - Vector of OCO order legs
+    /// * `account` - The trading account
+    pub fn request_oco_order_multi(
+        &mut self,
+        legs: Vec<RithmicOcoOrderLeg>,
+        account: &RithmicAccount,
+    ) -> (Vec<u8>, String) {
+        let id = self.get_next_message_id();
+
+        let trade_route = match self.env {
+            RithmicEnv::Live => TRADE_ROUTE_LIVE,
+            RithmicEnv::Demo | RithmicEnv::Test => TRADE_ROUTE_DEMO,
+        };
+
+        let n = legs.len();
+
+        let req = RequestOcoOrder {
+            template_id: 328,
+            user_msg: vec![id.clone()],
+            user_tag: legs.iter().map(|l| l.user_tag.clone()).collect(),
+            window_name: vec![],
+            fcm_id: Some(account.fcm_id.clone()),
+            ib_id: Some(account.ib_id.clone()),
+            account_id: Some(account.account_id.clone()),
+            symbol: legs.iter().map(|l| l.symbol.clone()).collect(),
+            exchange: legs.iter().map(|l| l.exchange.clone()).collect(),
+            quantity: legs.iter().map(|l| l.quantity).collect(),
+            price: legs.iter().map(|l| l.price).collect(),
+            trigger_price: legs.iter().map(|l| l.trigger_price.unwrap_or(0.0)).collect(),
+            transaction_type: legs.iter().map(|l| l.transaction_type.into()).collect(),
+            duration: legs.iter().map(|l| l.duration.into()).collect(),
+            price_type: legs.iter().map(|l| l.price_type.into()).collect(),
+            trade_route: vec![trade_route.to_string(); n],
+            manual_or_auto: vec![request_oco_order::OrderPlacement::Auto.into(); n],
+            trailing_stop: legs.iter().map(|l| l.trailing_stop.is_some()).collect(),
+            trail_by_ticks: legs
+                .iter()
+                .map(|l| l.trailing_stop.as_ref().map(|ts| ts.trail_by_ticks).unwrap_or(0))
+                .collect(),
+            trail_by_price_id: legs
+                .iter()
+                .map(|l| l.trailing_stop.as_ref().map(|ts| ts.trail_by_price_id).unwrap_or(0))
+                .collect(),
+            cancel_at_ssboe: None,
+            cancel_at_usecs: None,
+            cancel_after_secs: None,
+        };
+
+        self.request_to_buf(req, id)
+    }
+
     /// Request to link multiple orders together
     ///
     /// Links orders so they are managed as a group. When one order is cancelled,
@@ -1958,6 +2015,7 @@ mod tests {
             duration: crate::rti::request_oco_order::Duration::Day,
             price_type: crate::rti::request_oco_order::PriceType::Limit,
             user_tag: "oco-1".to_string(),
+            trailing_stop: None,
         };
         let leg2 = RithmicOcoOrderLeg {
             symbol: "ESM6".to_string(),
@@ -1969,6 +2027,7 @@ mod tests {
             duration: crate::rti::request_oco_order::Duration::Day,
             price_type: crate::rti::request_oco_order::PriceType::StopMarket,
             user_tag: "oco-2".to_string(),
+            trailing_stop: None,
         };
 
         let (buf, _) = api.request_oco_order(leg1, leg2, &override_account());
@@ -2035,5 +2094,91 @@ mod tests {
         assert_eq!(request.fcm_id.as_deref(), Some("FCM_B"));
         assert_eq!(request.ib_id.as_deref(), Some("IB_B"));
         assert_eq!(request.account_id.as_deref(), Some("ACCOUNT_B"));
+    }
+
+    #[test]
+    fn oco_multi_3_leg_populates_all_repeated_fields_and_trailing_stop() {
+        use crate::api::rithmic_command_types::OcoTrailingStop;
+
+        let mut api = RithmicSenderApi::new(&test_config());
+
+        let stop = RithmicOcoOrderLeg {
+            symbol: "MNQM6".to_string(),
+            exchange: "CME".to_string(),
+            quantity: 1,
+            price: 0.0,
+            trigger_price: Some(30700.0),
+            transaction_type: crate::rti::request_oco_order::TransactionType::Buy,
+            duration: crate::rti::request_oco_order::Duration::Gtc,
+            price_type: crate::rti::request_oco_order::PriceType::StopMarket,
+            user_tag: "stop".to_string(),
+            trailing_stop: None,
+        };
+
+        let tp = RithmicOcoOrderLeg {
+            symbol: "MNQM6".to_string(),
+            exchange: "CME".to_string(),
+            quantity: 1,
+            price: 30600.0,
+            trigger_price: None,
+            transaction_type: crate::rti::request_oco_order::TransactionType::Buy,
+            duration: crate::rti::request_oco_order::Duration::Gtc,
+            price_type: crate::rti::request_oco_order::PriceType::Limit,
+            user_tag: "tp".to_string(),
+            trailing_stop: None,
+        };
+
+        let floor = RithmicOcoOrderLeg {
+            symbol: "MNQM6".to_string(),
+            exchange: "CME".to_string(),
+            quantity: 1,
+            price: 0.0,
+            trigger_price: None,
+            transaction_type: crate::rti::request_oco_order::TransactionType::Buy,
+            duration: crate::rti::request_oco_order::Duration::Gtc,
+            price_type: crate::rti::request_oco_order::PriceType::StopMarket,
+            user_tag: "floor".to_string(),
+            trailing_stop: Some(OcoTrailingStop {
+                trail_by_ticks: 32,
+                trail_by_price_id: 1,
+            }),
+        };
+
+        let (buf, _) = api.request_oco_order_multi(vec![stop, tp, floor], &override_account());
+        let request: RequestOcoOrder = decode_request(&buf);
+
+        // All repeated fields should have 3 entries
+        assert_eq!(request.symbol.len(), 3);
+        assert_eq!(request.exchange.len(), 3);
+        assert_eq!(request.quantity.len(), 3);
+        assert_eq!(request.price.len(), 3);
+        assert_eq!(request.trigger_price.len(), 3);
+        assert_eq!(request.transaction_type.len(), 3);
+        assert_eq!(request.duration.len(), 3);
+        assert_eq!(request.price_type.len(), 3);
+        assert_eq!(request.trade_route.len(), 3);
+        assert_eq!(request.manual_or_auto.len(), 3);
+        assert_eq!(request.user_tag.len(), 3);
+        assert_eq!(request.trailing_stop.len(), 3);
+        assert_eq!(request.trail_by_ticks.len(), 3);
+        assert_eq!(request.trail_by_price_id.len(), 3);
+
+        // Verify trailing stop fields: only leg 3 (index 2) has trailing stop
+        assert_eq!(request.trailing_stop, vec![false, false, true]);
+        assert_eq!(request.trail_by_ticks, vec![0, 0, 32]);
+        assert_eq!(request.trail_by_price_id, vec![0, 0, 1]);
+
+        // Verify trigger price mapping
+        assert_eq!(request.trigger_price[0], 30700.0);
+        assert_eq!(request.trigger_price[1], 0.0);
+        assert_eq!(request.trigger_price[2], 0.0);
+
+        // Verify account fields
+        assert_eq!(request.fcm_id.as_deref(), Some("FCM_B"));
+        assert_eq!(request.ib_id.as_deref(), Some("IB_B"));
+        assert_eq!(request.account_id.as_deref(), Some("ACCOUNT_B"));
+
+        // Verify user tags
+        assert_eq!(request.user_tag, vec!["stop", "tp", "floor"]);
     }
 }

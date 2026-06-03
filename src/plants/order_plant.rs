@@ -140,6 +140,11 @@ pub(crate) enum OrderPlantCommand {
         account: Arc<RithmicAccount>,
         response_sender: oneshot::Sender<Result<Vec<RithmicResponse>, RithmicError>>,
     },
+    PlaceOcoOrderMulti {
+        legs: Vec<RithmicOcoOrderLeg>,
+        account: Arc<RithmicAccount>,
+        response_sender: oneshot::Sender<Result<Vec<RithmicResponse>, RithmicError>>,
+    },
     ShowBrackets {
         account: Arc<RithmicAccount>,
         response_sender: oneshot::Sender<Result<Vec<RithmicResponse>, RithmicError>>,
@@ -852,6 +857,25 @@ impl PlantActor for OrderPlant {
                     .core
                     .rithmic_sender_api
                     .request_oco_order(order1, order2, &account);
+
+                self.core.request_handler.register_request(RithmicRequest {
+                    request_id: id.clone(),
+                    responder: response_sender,
+                });
+
+                self.core
+                    .send_or_fail(Message::Binary(req_buf.into()), &id)
+                    .await;
+            }
+            OrderPlantCommand::PlaceOcoOrderMulti {
+                legs,
+                account,
+                response_sender,
+            } => {
+                let (req_buf, id) = self
+                    .core
+                    .rithmic_sender_api
+                    .request_oco_order_multi(legs, &account);
 
                 self.core.request_handler.register_request(RithmicRequest {
                     request_id: id.clone(),
@@ -1771,6 +1795,35 @@ impl RithmicOrderPlantHandle {
         let command = OrderPlantCommand::PlaceOcoOrder {
             order1,
             order2,
+            account: self.account.clone(),
+            response_sender: tx,
+        };
+
+        let _ = self.sender.send(command).await;
+
+        rx.await.map_err(|_| RithmicError::ConnectionClosed)?
+    }
+
+    /// Place an N-leg OCO order group.
+    ///
+    /// All legs are linked: when any one fills, all others are cancelled.
+    /// Supports 2 or more legs (the proto repeated fields are variable-length).
+    ///
+    /// For trailing stop legs, set `leg.trailing_stop = Some(OcoTrailingStop { trail_by_ticks })`.
+    ///
+    /// # Arguments
+    /// * `legs` - Vector of order legs to link together
+    ///
+    /// # Returns
+    /// A vector of order placement responses or an error message
+    pub async fn place_oco_order_multi(
+        &self,
+        legs: Vec<RithmicOcoOrderLeg>,
+    ) -> Result<Vec<RithmicResponse>, RithmicError> {
+        let (tx, rx) = oneshot::channel::<Result<Vec<RithmicResponse>, RithmicError>>();
+
+        let command = OrderPlantCommand::PlaceOcoOrderMulti {
+            legs,
             account: self.account.clone(),
             response_sender: tx,
         };

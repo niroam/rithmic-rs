@@ -238,8 +238,9 @@ pub use api::{
     BracketCondition, BracketDuration, BracketPriceField, BracketPriceType, BracketTransactionType,
     BracketType, EasyToBorrowRequest, LoginConfig, ModifyPriceType, NewOrderDuration,
     NewOrderPriceType, NewOrderTransactionType, OcoDuration, OcoPriceType, OcoTransactionType,
-    RithmicAdvancedBracketOrder, RithmicBracketOrder, RithmicCancelOrder, RithmicIfTouchedTrigger,
-    RithmicModifyOrder, RithmicOcoOrderLeg, RithmicOrder, RithmicResponse, TrailingStop,
+    OcoTrailingStop, RithmicAdvancedBracketOrder, RithmicBracketOrder, RithmicCancelOrder,
+    RithmicIfTouchedTrigger, RithmicModifyOrder, RithmicOcoOrderLeg, RithmicOrder,
+    RithmicResponse, TrailingStop,
 };
 
 // Re-export utility types for convenience

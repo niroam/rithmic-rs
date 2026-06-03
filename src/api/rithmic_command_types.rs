@@ -31,9 +31,32 @@ pub struct LoginConfig {
     pub os_platform: Option<String>,
 }
 
-/// One leg of an OCO (One-Cancels-Other) order pair.
+/// Trailing stop configuration for an OCO leg.
 ///
-/// When one leg fills, the other is automatically canceled.
+/// When set on a [`RithmicOcoOrderLeg`], that leg becomes a trailing stop order
+/// that follows the market by the specified number of ticks.
+///
+/// # Example
+///
+/// ```ignore
+/// use rithmic_rs::OcoTrailingStop;
+///
+/// // Trail by 32 ticks using Last Trade Price (1)
+/// let trailing = OcoTrailingStop { trail_by_ticks: 32, trail_by_price_id: 1 };
+/// ```
+#[derive(Debug, Clone)]
+pub struct OcoTrailingStop {
+    /// Trail by this many ticks behind the market.
+    pub trail_by_ticks: i32,
+    /// Price field to trail against.
+    /// Must be set or Rithmic rejects with rp_code 1112.
+    /// Common values: 1 = Last Trade Price (correct for futures).
+    pub trail_by_price_id: i32,
+}
+
+/// One leg of an OCO (One-Cancels-Other) order group.
+///
+/// When one leg fills, the others are automatically canceled.
 ///
 /// # Example
 ///
@@ -50,6 +73,7 @@ pub struct LoginConfig {
 ///     duration: OcoDuration::Day,
 ///     price_type: OcoPriceType::Limit,
 ///     user_tag: "take-profit".to_string(),
+///     trailing_stop: None,
 /// };
 ///
 /// let stop_loss = RithmicOcoOrderLeg {
@@ -62,6 +86,7 @@ pub struct LoginConfig {
 ///     duration: OcoDuration::Day,
 ///     price_type: OcoPriceType::StopMarket,
 ///     user_tag: "stop-loss".to_string(),
+///     trailing_stop: None,
 /// };
 ///
 /// handle.place_oco_order(take_profit, stop_loss).await?;
@@ -86,6 +111,9 @@ pub struct RithmicOcoOrderLeg {
     pub price_type: request_oco_order::PriceType,
     /// Your identifier for this order
     pub user_tag: String,
+    /// Optional trailing stop configuration for this leg.
+    /// When set, this leg becomes a trailing stop order.
+    pub trailing_stop: Option<OcoTrailingStop>,
 }
 
 /// Entry order with linked profit target and stop loss orders.
