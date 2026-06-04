@@ -576,6 +576,7 @@ impl RithmicSenderApi {
         qty: i32,
         price: f64,
         price_type: request_modify_order::PriceType,
+        trigger_price: Option<f64>,
         account: &RithmicAccount,
     ) -> (Vec<u8>, String) {
         let id = self.get_next_message_id();
@@ -595,7 +596,9 @@ impl RithmicSenderApi {
             user_msg: vec![id.clone()],
             trigger_price: match price_type {
                 request_modify_order::PriceType::StopLimit
-                | request_modify_order::PriceType::StopMarket => Some(price),
+                | request_modify_order::PriceType::StopMarket => {
+                    Some(trigger_price.unwrap_or(price))
+                }
                 _ => None,
             },
             ..RequestModifyOrder::default()

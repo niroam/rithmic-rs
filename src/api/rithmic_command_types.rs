@@ -406,6 +406,7 @@ impl From<RithmicBracketOrder> for RithmicAdvancedBracketOrder {
 ///     qty: 2,
 ///     price: 5005.0,
 ///     price_type: ModifyPriceType::Limit,
+///     trigger_price: None,
 /// };
 /// handle.modify_order(modification).await?;
 /// ```
@@ -419,10 +420,13 @@ pub struct RithmicModifyOrder {
     pub symbol: String,
     /// New quantity
     pub qty: i32,
-    /// New price
+    /// New price (limit price for StopLimit orders)
     pub price: f64,
     /// Order type
     pub price_type: request_modify_order::PriceType,
+    /// Optional trigger price for StopLimit/StopMarket orders.
+    /// When None, defaults to `price` (backward compatible).
+    pub trigger_price: Option<f64>,
 }
 
 /// Cancel an existing order.

@@ -600,6 +600,7 @@ impl PlantActor for OrderPlant {
                     order.qty,
                     order.price,
                     order.price_type,
+                    order.trigger_price,
                     &account,
                 );
 
