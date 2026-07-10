@@ -26,7 +26,7 @@ pub(crate) const PING_TIMEOUT_SECS: u64 = 50;
 pub(crate) const SEND_TIMEOUT_SECS: u64 = 10;
 
 /// Connection attempt timeout in seconds.
-const CONNECT_TIMEOUT_SECS: u64 = 2;
+const CONNECT_TIMEOUT_SECS: u64 = 10;
 
 /// Base backoff in milliseconds multiplied by the attempt number.
 const BACKOFF_MS_BASE: u64 = 500;
